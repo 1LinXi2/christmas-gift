@@ -1,0 +1,2092 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>写给你的信</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            overflow: hidden;
+            font-family: 'Arial', sans-serif;
+            background: #020514;
+            color: #fff;
+            touch-action: manipulation;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        #canvas-container { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; }
+        #loading {
+            position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            color: #00FFFF; font-size: 18px; background: rgba(2, 5, 20, 0.8);
+            padding: 20px 40px; border-radius: 10px; z-index: 1000; border: 2px solid #00FFFF;
+        }
+        #hint {
+            position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
+            color: rgba(135, 206, 250, 0.72); font-size: 14px; letter-spacing: 1.5px;
+            z-index: 50; pointer-events: none; animation: hintFade 2.2s ease-in-out infinite;
+            white-space: nowrap;
+        }
+        @keyframes hintFade { 0%, 100% { opacity: 0.35; } 50% { opacity: 0.95; } }
+        #diagTip {
+            position: fixed; top: 16px; left: 16px; z-index: 200;
+            font-size: 13px; color: #FFB6C1; background: rgba(2, 5, 20, 0.85);
+            border: 1px solid rgba(255, 182, 193, 0.6); border-radius: 8px;
+            padding: 8px 12px; display: none; max-width: 320px; line-height: 1.5;
+        }
+
+        #girlControls {
+            position: fixed; left: 50%; bottom: 58px; transform: translateX(-50%);
+            z-index: 70; display: none; align-items: center; gap: 12px;
+            padding: 8px 14px; border-radius: 999px;
+            background: rgba(2, 5, 20, 0.68);
+            border: 1px solid rgba(0, 255, 255, 0.32);
+            box-shadow: 0 0 24px rgba(0, 255, 255, 0.08);
+            backdrop-filter: blur(6px);
+            color: #dff9ff; font-size: 13px; letter-spacing: 1px;
+        }
+        #girlControls > button {
+            width: 32px; height: 32px; border-radius: 50%;
+            border: 1px solid rgba(0, 255, 255, 0.6);
+            background: rgba(0, 255, 255, 0.08);
+            color: #8ff; font-size: 22px; line-height: 1; cursor: pointer;
+            display: none; align-items: center; justify-content: center;
+            transition: transform .18s ease, background .18s ease;
+        }
+        #girlControls > button:hover {
+            background: rgba(0, 255, 255, 0.22);
+            transform: scale(1.08);
+        }
+        #girlInfo { min-width: 132px; text-align: center; }
+        #girlLabel { font-size: 13px; color: #dff9ff; }
+        #girlDots { display: flex; justify-content: center; gap: 6px; margin-top: 4px; }
+        #girlControls .girl-dot {
+            width: 7px; height: 7px; padding: 0; border: 0;
+            border-radius: 50%; background: rgba(255, 255, 255, 0.25);
+            display: inline-block; cursor: pointer;
+            transition: all .2s ease;
+        }
+        #girlControls .girl-dot.active {
+            background: #00FFFF;
+            box-shadow: 0 0 8px #00FFFF;
+            transform: scale(1.25);
+        }
+
+        #speechBubble {
+            position: fixed; left: 50%; bottom: 132px;
+            transform: translateX(-50%) translateY(6px);
+            z-index: 65; max-width: 78vw;
+            padding: 10px 18px; border-radius: 16px;
+            background: rgba(255, 255, 255, 0.92);
+            color: #1b2a4a; font-size: 14px; line-height: 1.5; font-weight: 600;
+            text-align: center;
+            box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
+            opacity: 0; pointer-events: none;
+            transition: opacity .28s ease, transform .28s ease;
+        }
+        #speechBubble.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+
+        #musicBtn, #wishBtn {
+            position: fixed; right: 18px; z-index: 90;
+            width: 38px; height: 38px; border-radius: 50%;
+            background: rgba(2, 5, 20, 0.65);
+            cursor: pointer;
+            transition: opacity .2s ease, transform .2s ease, box-shadow .2s ease;
+            backdrop-filter: blur(4px);
+        }
+        #musicBtn {
+            bottom: 26px;
+            border: 1px solid rgba(0, 255, 255, 0.5);
+            color: #8ff; font-size: 18px;
+        }
+        #wishBtn {
+            bottom: 74px;
+            border: 1px solid rgba(255, 160, 205, 0.7);
+            color: #ff9dcc; font-size: 18px;
+        }
+        #musicBtn:hover, #wishBtn:hover { transform: scale(1.1); }
+        #wishBtn:hover { box-shadow: 0 0 18px rgba(255, 110, 190, 0.5); }
+        #musicBtn.muted { opacity: 0.35; }
+        #wishBtn.pulse { animation: wishPulse .5s ease; }
+        @keyframes wishPulse {
+            0% { transform: scale(1); }
+            45% { transform: scale(1.28); box-shadow: 0 0 28px rgba(255, 120, 190, 0.75); }
+            100% { transform: scale(1); }
+        }
+    </style>
+</head>
+<body>
+    <div id="canvas-container"></div>
+    <div id="loading">加载中...</div>
+    <div id="hint">拖动旋转圣诞树 · 单击开启故事</div>
+    <div id="diagTip"></div>
+
+    <div id="girlControls">
+        <button id="prevGirl" type="button" aria-label="上一个角色">‹</button>
+        <div id="girlInfo">
+            <div id="girlLabel">你 cos 过的角色</div>
+            <div id="girlDots"></div>
+        </div>
+        <button id="nextGirl" type="button" aria-label="下一个角色">›</button>
+    </div>
+    <div id="speechBubble"></div>
+    <button id="wishBtn" type="button" title="许个愿" aria-label="许个愿">♥</button>
+    <button id="musicBtn" type="button" class="muted" title="音乐开关" aria-label="音乐开关">♪</button>
+
+    <audio id="bgm" loop>
+        <source src="bgm.mp3" type="audio/mpeg">
+    </audio>
+
+    <script>
+        setTimeout(() => { document.getElementById('loading').style.display = 'none'; }, 2000);
+
+        function showDiag(msg) {
+            const el = document.getElementById('diagTip');
+            el.textContent = msg;
+            el.style.display = 'block';
+        }
+
+        const hintEl = document.getElementById('hint');
+        const girlControlsEl = document.getElementById('girlControls');
+        const prevGirlBtn = document.getElementById('prevGirl');
+        const nextGirlBtn = document.getElementById('nextGirl');
+        const girlLabelEl = document.getElementById('girlLabel');
+        const girlDotsEl = document.getElementById('girlDots');
+        const speechBubbleEl = document.getElementById('speechBubble');
+        const musicBtn = document.getElementById('musicBtn');
+        const wishBtn = document.getElementById('wishBtn');
+        const bgm = document.getElementById('bgm');
+
+        const blessings = [
+`to宣子怡
+在这闪闪发光的冬夜为你点亮了这棵树。
+看着飘落的星尘，
+我想，未来的你，
+会去很多没去过的地方，
+看不同形状的云，吹不同温度的风，
+在自己的热爱里，闪闪发光。
+未来的生活，
+或许偶尔会有风雨，
+但我希望你能拥有说走就走的底气，
+也拥有随时可以停靠的港湾。
+愿你未来的每一个清晨都有阳光，
+每一个夜晚都有好梦。
+三餐四季，温柔有趣，
+所求皆如愿，所行化坦途。
+—林熙慕`
+        ];
+
+        const sweetMessages = [
+            '这个角色，你一定认真喜欢过。',
+            '每一套 cos，都是你闪闪发光的样子。',
+            '愿你永远有勇气，成为自己喜欢的人。',
+            '这个冬天，也要继续闪闪发光呀。',
+            '你认真热爱的样子，真好看。',
+            '愿所有喜欢的事，都能陪你久一点。'
+        ];
+
+        const wishMessages = [
+            '愿你所求皆如愿，所行化坦途。',
+            '愿你被这个世界温柔以待。',
+            '愿你永远有底气，也有随时停靠的港湾。',
+            '愿每个冬天，都有这样一棵树为你亮着。',
+            '愿你一直闪闪发光，也一直被好好爱着。'
+        ];
+
+        // 如果某一张人物仍然偏大/偏小，可单独改这里：
+        // 1 = 原始大小，0.9 = 缩小 10%，1.1 = 放大 10%
+        const GIRL_SCALE_FIX = [1, 1, 1, 1];
+        // 垂直微调，单位是屏幕高度的比例，正数向上，负数向下，例如 0.02
+        const GIRL_Y_FIX = [0, 0, 0, 0];
+
+        // 1. 初始化场景
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x020514);
+        const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 1000);
+
+        // 相机上移 + 前移，仰拍圣诞树，不拍到底部水波纹
+        camera.position.set(0, -13, 35);
+        camera.lookAt(0, 0, 0);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.getElementById('canvas-container').appendChild(renderer.domElement);
+        renderer.setPixelRatio(window.devicePixelRatio ? Math.min(window.devicePixelRatio, 2) : 1);
+
+        const PARTICLE_COUNT = 200000;
+        const geometry = new THREE.BufferGeometry();
+        const homePositions = new Float32Array(PARTICLE_COUNT * 3);
+        const currentPositions = new Float32Array(PARTICLE_COUNT * 3);
+        const textPositions = new Float32Array(PARTICLE_COUNT * 3);
+        const delays = new Float32Array(PARTICLE_COUNT);
+        const randoms = new Float32Array(PARTICLE_COUNT);
+
+        const homeColors = new Float32Array(PARTICLE_COUNT * 3);
+        const textColors = new Float32Array(PARTICLE_COUNT * 3);
+        const currentColors = new Float32Array(PARTICLE_COUNT * 3);
+
+        let tIdx = 0;
+        const colorHelper = new THREE.Color();
+
+        // --- 圣诞树生成 ---
+        function generateSolidStar(count, size, colorHex) {
+            const arr = new Float32Array(count * 3);
+            const cols = new Float32Array(count * 3);
+            colorHelper.set(colorHex);
+            for (let i = 0; i < count; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const k = Math.cos(5 * angle);
+                const r = size * (Math.random() < 0.4 ? (Math.random() * 0.5) : (0.5 + 0.5 * Math.pow(Math.random(), 0.5)));
+                const actualR = r * (0.382 + 0.618 * Math.pow((k + 1) / 2, 2));
+                arr[i * 3] = actualR * Math.cos(angle);
+                arr[i * 3 + 1] = actualR * Math.sin(angle);
+                arr[i * 3 + 2] = (Math.random() - 0.5) * 0.6;
+                const b = 0.7 + Math.random() * 0.3;
+                cols[i * 3] = colorHelper.r * b;
+                cols[i * 3 + 1] = colorHelper.g * b;
+                cols[i * 3 + 2] = colorHelper.b * b;
+            }
+            return { pos: arr, col: cols };
+        }
+
+        function generateSolidOrb(count, radius, colorHex) {
+            const arr = new Float32Array(count * 3);
+            const cols = new Float32Array(count * 3);
+            colorHelper.set(colorHex);
+            for (let i = 0; i < count; i++) {
+                const theta = Math.random() * Math.PI * 2;
+                const phi = Math.acos(2 * Math.random() - 1);
+                const r = radius * Math.pow(Math.random(), 0.3);
+                arr[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+                arr[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
+                arr[i * 3 + 2] = r * Math.cos(phi);
+                const b = 0.5 + (r / radius) * 0.5;
+                cols[i * 3] = colorHelper.r * b;
+                cols[i * 3 + 1] = colorHelper.g * b;
+                cols[i * 3 + 2] = colorHelper.b * b;
+            }
+            return { pos: arr, col: cols };
+        }
+
+        const topStar = generateSolidStar(4000, 2.4, '#FFE4B5');
+        for (let i = 0; i < 4000; i++) {
+            homePositions[tIdx * 3] = topStar.pos[i * 3];
+            homePositions[tIdx * 3 + 1] = 17.8 + topStar.pos[i * 3 + 1];
+            homePositions[tIdx * 3 + 2] = topStar.pos[i * 3 + 2];
+            homeColors[tIdx * 3] = topStar.col[i * 3];
+            homeColors[tIdx * 3 + 1] = topStar.col[i * 3 + 1];
+            homeColors[tIdx * 3 + 2] = topStar.col[i * 3 + 2];
+            tIdx++;
+        }
+
+        const TREE_MAIN_COUNT = 78000;
+        const treeColors = ['#E0FFFF', '#87CEFA', '#FFFFFF', '#00FFFF'];
+        const numLayers = 9, topY = 13.5, layerGap = 3.6, maxRadius = 14.5;
+
+        for (let i = 0; i < TREE_MAIN_COUNT; i++) {
+            const layerIdx = Math.floor(Math.pow(Math.random(), 0.8) * numLayers);
+            const rMax = (layerIdx + 1.5) * (maxRadius / numLayers);
+            const r = rMax * Math.pow(Math.random(), 0.6);
+            const theta = Math.random() * Math.PI * 2;
+            let y = topY - layerIdx * layerGap - Math.pow(r / rMax, 1.5) * (1.8 + layerIdx * 0.2);
+            if (r > rMax * 0.6) y += Math.sin(theta * 12 + layerIdx * 2) * 0.8;
+            y += (Math.random() - 0.5) * 0.6;
+
+            homePositions[tIdx * 3] = r * Math.cos(theta);
+            homePositions[tIdx * 3 + 1] = y;
+            homePositions[tIdx * 3 + 2] = r * Math.sin(theta);
+            const b = 0.15 + ((r * Math.sin(theta) / rMax + 1) / 2) * 0.6 + (y / topY) * 0.25;
+            colorHelper.set(treeColors[Math.floor(Math.random() * treeColors.length)]);
+            homeColors[tIdx * 3] = colorHelper.r * b;
+            homeColors[tIdx * 3 + 1] = colorHelper.g * b;
+            homeColors[tIdx * 3 + 2] = colorHelper.b * b;
+            tIdx++;
+        }
+
+        const orbColors = ['#FFB6C1', '#FFD700', '#87CEFA', '#FFA07A', '#DDA0DD', '#FF69B4'];
+        for (let b = 0; b < 20; b++) {
+            const orb = generateSolidOrb(400, 0.7, orbColors[b % orbColors.length]);
+            const layerIdx = Math.floor(Math.random() * (numLayers - 3)) + 1;
+            const rMax = (layerIdx + 1.5) * (maxRadius / numLayers);
+            const ox = rMax * 0.9 * Math.cos(layerIdx);
+            const oz = rMax * 0.9 * Math.sin(layerIdx);
+            const oy = topY - layerIdx * layerGap - Math.pow(0.9, 1.5) * (1.8 + layerIdx * 0.2) - 0.5;
+            for (let i = 0; i < 400; i++) {
+                homePositions[tIdx * 3] = ox + orb.pos[i * 3];
+                homePositions[tIdx * 3 + 1] = oy + orb.pos[i * 3 + 1];
+                homePositions[tIdx * 3 + 2] = oz + orb.pos[i * 3 + 2];
+                homeColors[tIdx * 3] = orb.col[i * 3];
+                homeColors[tIdx * 3 + 1] = orb.col[i * 3 + 1];
+                homeColors[tIdx * 3 + 2] = orb.col[i * 3 + 2];
+                tIdx++;
+            }
+        }
+
+        // 三维星尘云：围绕圣诞树，避开相机轨道，避免产生平面水波纹
+        const dustPalette = ['#FFFFFF', '#BFE9FF', '#FFE4B5', '#FFB6C1', '#87CEFA', '#DDA0DD'];
+        while (tIdx < PARTICLE_COUNT) {
+            const inner = Math.random() < 0.55;
+            const radius = inner
+                ? 15 + Math.random() * 8
+                : 54 + Math.random() * 24;
+
+            const theta = Math.random() * Math.PI * 2;
+            homePositions[tIdx * 3] = radius * Math.cos(theta);
+            homePositions[tIdx * 3 + 1] = -17 + Math.pow(Math.random(), 0.9) * 62;
+            homePositions[tIdx * 3 + 2] = radius * Math.sin(theta);
+
+            colorHelper.set(dustPalette[Math.floor(Math.random() * dustPalette.length)]);
+            const b = 0.16 + Math.random() * 0.45;
+            homeColors[tIdx * 3] = colorHelper.r * b;
+            homeColors[tIdx * 3 + 1] = colorHelper.g * b;
+            homeColors[tIdx * 3 + 2] = colorHelper.b * b;
+            tIdx++;
+        }
+
+        currentPositions.set(homePositions);
+        currentColors.set(homeColors);
+        for (let i = 0; i < PARTICLE_COUNT; i++) randoms[i] = Math.random() * Math.PI * 2;
+
+        geometry.setAttribute('position', new THREE.BufferAttribute(currentPositions, 3));
+        geometry.setAttribute('color', new THREE.BufferAttribute(currentColors, 3));
+
+        const material = new THREE.PointsMaterial({
+            size: 0.085, vertexColors: true, transparent: true, opacity: 0.95,
+            depthWrite: false, blending: THREE.AdditiveBlending
+        });
+
+        const particles = new THREE.Points(geometry, material);
+        const sceneGroup = new THREE.Group();
+        sceneGroup.add(particles);
+        scene.add(sceneGroup);
+
+        // ================= 人物与信件采样参数 =================
+        // 人物统一使用 400x400 方形采样、2048x2048 方形贴图，按高度统一缩放
+        const NORM_W = 400, NORM_H = 400;
+        const SPRITE_SIZE = 2048;
+        const LETTER_TEX_SIZE = 2048;
+        const GIRL_COUNT = 80000;
+        const LETTER_START = GIRL_COUNT;
+        const LETTER_COUNT = PARTICLE_COUNT - GIRL_COUNT;
+
+        camera.updateMatrixWorld();
+        const camFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+        const camRight = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+        const camUp = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+
+        const DIST = 35;
+        const centerWorld = camera.position.clone().add(camFwd.clone().multiplyScalar(DIST));
+
+        const BG_R = 2 / 255, BG_G = 5 / 255, BG_B = 20 / 255;
+
+        let girlFramesPos = [];
+        let girlFramesCol = [];
+        let characterSprites = [];
+        let letterSprite = null;
+        let sparkleBursts = [];
+        let heartBursts = [];
+        let loadedNormDatas = [];
+
+        function smoothstep(edge0, edge1, x) {
+            const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+            return t * t * (3 - 2 * t);
+        }
+
+        function getSceneLayout() {
+            const visibleHeight = 2 * Math.tan((camera.fov * Math.PI) / 360) * DIST;
+            const visibleWidth = visibleHeight * camera.aspect;
+            const wide = camera.aspect > 1.2;
+
+            const charHFactor = wide ? 0.50 : 0.42;
+            const targetH = visibleHeight * charHFactor;
+            const charOffsetX = -visibleWidth * (wide ? 0.24 : 0.30);
+            const feetY = -visibleHeight * 0.22;
+
+            const letterHeightFactor = wide ? 0.86 : 0.76;
+            const letterWidthFactor = wide ? 0.46 : 0.52;
+            const letterScale = Math.min(
+                (visibleHeight * letterHeightFactor) / 1350,
+                (visibleWidth * letterWidthFactor) / 1000
+            );
+            const letterOffsetX = visibleWidth * (wide ? 0.15 : 0.17);
+
+            return {
+                visibleHeight,
+                visibleWidth,
+                targetH,
+                charOffsetX,
+                feetY,
+                letterScale,
+                letterOffsetX
+            };
+        }
+
+        // 清除极淡噪点与面积过小的碎块，保留头发/光环等主要部件
+        function removeTinyAlphaComponents(data, sw, sh) {
+            const total = sw * sh;
+            const mask = new Uint8Array(total);
+
+            for (let i = 0; i < total; i++) {
+                if (data[i * 4 + 3] > 32) mask[i] = 1;
+            }
+
+            const comp = new Int32Array(total);
+            const sizes = [0];
+            let compId = 0;
+            const queue = new Int32Array(total);
+
+            for (let start = 0; start < total; start++) {
+                if (!mask[start] || comp[start]) continue;
+
+                compId++;
+                let head = 0, tail = 0;
+                queue[tail++] = start;
+                comp[start] = compId;
+                let size = 0;
+
+                while (head < tail) {
+                    const p = queue[head++];
+                    size++;
+                    const x = p % sw;
+                    const y = (p / sw) | 0;
+
+                    if (x > 0) {
+                        const n = p - 1;
+                        if (mask[n] && !comp[n]) { comp[n] = compId; queue[tail++] = n; }
+                    }
+                    if (x < sw - 1) {
+                        const n = p + 1;
+                        if (mask[n] && !comp[n]) { comp[n] = compId; queue[tail++] = n; }
+                    }
+                    if (y > 0) {
+                        const n = p - sw;
+                        if (mask[n] && !comp[n]) { comp[n] = compId; queue[tail++] = n; }
+                    }
+                    if (y < sh - 1) {
+                        const n = p + sw;
+                        if (mask[n] && !comp[n]) { comp[n] = compId; queue[tail++] = n; }
+                    }
+                }
+
+                sizes.push(size);
+            }
+
+            if (compId === 0) return;
+
+            let maxSize = 0;
+            for (let i = 1; i < sizes.length; i++) {
+                if (sizes[i] > maxSize) maxSize = sizes[i];
+            }
+
+            const minKeep = Math.max(24, maxSize * 0.0015);
+
+            for (let i = 0; i < total; i++) {
+                const a = data[i * 4 + 3];
+                if (a === 0) continue;
+
+                if (comp[i] === 0 || sizes[comp[i]] < minKeep) {
+                    data[i * 4 + 3] = 0;
+                }
+            }
+        }
+
+        function processCharacterImage(img) {
+            const sw = img.naturalWidth || img.width;
+            const sh = img.naturalHeight || img.height;
+            if (!sw || !sh) return null;
+
+            const srcCvs = document.createElement('canvas');
+            srcCvs.width = sw;
+            srcCvs.height = sh;
+            const sCtx = srcCvs.getContext('2d', { willReadFrequently: true });
+            sCtx.drawImage(img, 0, 0, sw, sh);
+
+            let srcData;
+            try {
+                srcData = sCtx.getImageData(0, 0, sw, sh).data;
+            } catch (err) {
+                showDiag("本地图片像素被拦截：请在 VS Code 右下角点击 Go Live 用 http:// 启动，不要直接双击 file:// 打开！");
+                return null;
+            }
+
+            const sampleStep = Math.max(1, Math.floor(Math.min(sw, sh) / 180));
+            let transparentSamples = 0, totalSamples = 0;
+
+            for (let y = 0; y < sh; y += sampleStep) {
+                for (let x = 0; x < sw; x += sampleStep) {
+                    const a = srcData[(y * sw + x) * 4 + 3];
+                    totalSamples++;
+                    if (a < 250) transparentSamples++;
+                }
+            }
+
+            const useAlpha = transparentSamples > totalSamples * 0.02;
+
+            let bgR = 0, bgG = 0, bgB = 0;
+            if (!useAlpha) {
+                const rs = [], gs = [], bs = [];
+                const bx = Math.max(1, Math.floor(sw / 72));
+                const by = Math.max(1, Math.floor(sh / 72));
+
+                for (let x = 0; x < sw; x += bx) {
+                    const iTop = x * 4;
+                    const iBot = ((sh - 1) * sw + x) * 4;
+                    rs.push(srcData[iTop], srcData[iBot]);
+                    gs.push(srcData[iTop + 1], srcData[iBot + 1]);
+                    bs.push(srcData[iTop + 2], srcData[iBot + 2]);
+                }
+
+                for (let y = 0; y < sh; y += by) {
+                    const iL = (y * sw) * 4;
+                    const iR = (y * sw + sw - 1) * 4;
+                    rs.push(srcData[iL], srcData[iR]);
+                    gs.push(srcData[iL + 1], srcData[iR + 1]);
+                    bs.push(srcData[iL + 2], srcData[iR + 2]);
+                }
+
+                rs.sort((a, b) => a - b);
+                gs.sort((a, b) => a - b);
+                bs.sort((a, b) => a - b);
+                bgR = rs[rs.length >> 1];
+                bgG = gs[gs.length >> 1];
+                bgB = bs[bs.length >> 1];
+            }
+
+            const cutCvs = document.createElement('canvas');
+            cutCvs.width = sw;
+            cutCvs.height = sh;
+            const cCtx = cutCvs.getContext('2d');
+            const cutImg = cCtx.createImageData(sw, sh);
+            const out = cutImg.data;
+
+            if (useAlpha) {
+                for (let y = 0; y < sh; y++) {
+                    for (let x = 0; x < sw; x++) {
+                        const idx = y * sw + x;
+                        const i = idx * 4;
+                        const a = srcData[i + 3];
+                        if (a < 24) continue;
+
+                        out[i] = srcData[i];
+                        out[i + 1] = srcData[i + 1];
+                        out[i + 2] = srcData[i + 2];
+                        out[i + 3] = a;
+                    }
+                }
+            } else {
+                const avgBg = (bgR + bgG + bgB) / 3;
+                const tol = avgBg > 225 ? 42 : 52;
+                const tol2 = tol * tol;
+                const visited = new Uint8Array(sw * sh);
+                const stack = [];
+
+                const isBgColor = (i) => {
+                    const dr = srcData[i] - bgR;
+                    const dg = srcData[i + 1] - bgG;
+                    const db = srcData[i + 2] - bgB;
+                    return dr * dr + dg * dg + db * db < tol2;
+                };
+
+                const seed = (x, y) => {
+                    const idx = y * sw + x;
+                    if (visited[idx]) return;
+                    const i = idx * 4;
+                    if (isBgColor(i)) {
+                        visited[idx] = 1;
+                        stack.push(idx);
+                    }
+                };
+
+                for (let x = 0; x < sw; x++) { seed(x, 0); seed(x, sh - 1); }
+                for (let y = 0; y < sh; y++) { seed(0, y); seed(sw - 1, y); }
+
+                while (stack.length) {
+                    const idx = stack.pop();
+                    const x = idx % sw;
+                    const y = (idx / sw) | 0;
+
+                    if (x > 0) {
+                        const n = idx - 1;
+                        if (!visited[n] && isBgColor(n * 4)) { visited[n] = 1; stack.push(n); }
+                    }
+                    if (x < sw - 1) {
+                        const n = idx + 1;
+                        if (!visited[n] && isBgColor(n * 4)) { visited[n] = 1; stack.push(n); }
+                    }
+                    if (y > 0) {
+                        const n = idx - sw;
+                        if (!visited[n] && isBgColor(n * 4)) { visited[n] = 1; stack.push(n); }
+                    }
+                    if (y < sh - 1) {
+                        const n = idx + sw;
+                        if (!visited[n] && isBgColor(n * 4)) { visited[n] = 1; stack.push(n); }
+                    }
+                }
+
+                // 背景膨胀一圈，用来羽化边缘、清掉背景残边
+                const bgNear = new Uint8Array(sw * sh);
+                for (let y = 0; y < sh; y++) {
+                    for (let x = 0; x < sw; x++) {
+                        const idx = y * sw + x;
+                        if (!visited[idx]) continue;
+
+                        for (let dy = -1; dy <= 1; dy++) {
+                            const yy = y + dy;
+                            if (yy < 0 || yy >= sh) continue;
+                            const row = yy * sw;
+                            for (let dx = -1; dx <= 1; dx++) {
+                                const xx = x + dx;
+                                if (xx < 0 || xx >= sw) continue;
+                                bgNear[row + xx] = 1;
+                            }
+                        }
+                    }
+                }
+
+                for (let y = 0; y < sh; y++) {
+                    for (let x = 0; x < sw; x++) {
+                        const idx = y * sw + x;
+                        if (visited[idx]) continue;
+
+                        const i = idx * 4;
+                        const a0 = srcData[i + 3];
+                        if (a0 < 3) continue;
+
+                        const dr = srcData[i] - bgR;
+                        const dg = srcData[i + 1] - bgG;
+                        const db = srcData[i + 2] - bgB;
+                        const d2 = dr * dr + dg * dg + db * db;
+
+                        let alpha = a0;
+                        const nearBg = bgNear[idx] === 1;
+
+                        if (nearBg) {
+                            const d = Math.sqrt(d2);
+                            if (d < tol * 1.45) {
+                                const e = Math.max(0, Math.min(1, (d - tol * 0.65) / (tol * 0.8)));
+                                alpha = Math.round(255 * e);
+                            }
+                        }
+
+                        if (alpha < 24) continue;
+
+                        let fr = srcData[i], fg = srcData[i + 1], fb = srcData[i + 2];
+
+                        // 边缘去背景色污染
+                        if (nearBg && alpha < 252) {
+                            const af = alpha / 255;
+                            fr = (fr - (1 - af) * bgR) / af;
+                            fg = (fg - (1 - af) * bgG) / af;
+                            fb = (fb - (1 - af) * bgB) / af;
+                            fr = Math.max(0, Math.min(255, fr));
+                            fg = Math.max(0, Math.min(255, fg));
+                            fb = Math.max(0, Math.min(255, fb));
+                        }
+
+                        out[i] = fr;
+                        out[i + 1] = fg;
+                        out[i + 2] = fb;
+                        out[i + 3] = alpha;
+                    }
+                }
+            }
+
+            // 清理小碎块和极淡边缘
+            removeTinyAlphaComponents(out, sw, sh);
+
+            // 清理后再计算包围盒，确保四张图都以真实人物高度归一化
+            let minX = sw, maxX = -1, minY = sh, maxY = -1;
+            for (let y = 0; y < sh; y++) {
+                for (let x = 0; x < sw; x++) {
+                    if (out[(y * sw + x) * 4 + 3] > 32) {
+                        if (x < minX) minX = x;
+                        if (x > maxX) maxX = x;
+                        if (y < minY) minY = y;
+                        if (y > maxY) maxY = y;
+                    }
+                }
+            }
+
+            if (maxX < minX || maxY < minY) return null;
+
+            cCtx.putImageData(cutImg, 0, 0);
+
+            // 统一放入 2048x2048 方形画布，按高度 90% 缩放，保证四张人物大小一致
+            const normCvs = document.createElement('canvas');
+            normCvs.width = SPRITE_SIZE;
+            normCvs.height = SPRITE_SIZE;
+            const nCtx = normCvs.getContext('2d', { willReadFrequently: true });
+            nCtx.imageSmoothingEnabled = true;
+            nCtx.imageSmoothingQuality = 'high';
+
+            const cw = maxX - minX + 1;
+            const ch = maxY - minY + 1;
+            const contentH = SPRITE_SIZE * 0.90;
+            const maxContentW = SPRITE_SIZE * 0.96;
+
+            let scale = contentH / ch;
+            if (cw * scale > maxContentW) scale = maxContentW / cw;
+
+            const dw = cw * scale;
+            const dh = ch * scale;
+            const dx = (SPRITE_SIZE - dw) / 2;
+            const dy = SPRITE_SIZE - dh - SPRITE_SIZE * 0.02;
+
+            nCtx.drawImage(cutCvs, minX, minY, cw, ch, dx, dy, dw, dh);
+
+            // 轻微锐化，减少缩放后的发虚
+            const sharpImg = nCtx.getImageData(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+            const sdata = sharpImg.data;
+            const srcCopy = new Uint8ClampedArray(sdata);
+            const stride = SPRITE_SIZE * 4;
+            const amount = 0.4;
+
+            for (let y = 1; y < SPRITE_SIZE - 1; y++) {
+                const row = y * SPRITE_SIZE;
+                for (let x = 1; x < SPRITE_SIZE - 1; x++) {
+                    const i = (row + x) * 4;
+                    if (srcCopy[i + 3] < 24) continue;
+
+                    for (let c = 0; c < 3; c++) {
+                        const blur = (
+                            srcCopy[i - 4 + c] +
+                            srcCopy[i + 4 + c] +
+                            srcCopy[i - stride + c] +
+                            srcCopy[i + stride + c]
+                        ) * 0.25;
+
+                        const diff = srcCopy[i + c] - blur;
+                        if (Math.abs(diff) > 3) {
+                            sdata[i + c] = Math.max(0, Math.min(255, srcCopy[i + c] + diff * amount));
+                        }
+                    }
+                }
+            }
+            nCtx.putImageData(sharpImg, 0, 0);
+
+            // 400x400 粒子采样数据
+            const sampleCvs = document.createElement('canvas');
+            sampleCvs.width = NORM_W;
+            sampleCvs.height = NORM_H;
+            const pCtx = sampleCvs.getContext('2d', { willReadFrequently: true });
+            pCtx.imageSmoothingEnabled = true;
+            pCtx.imageSmoothingQuality = 'high';
+            pCtx.drawImage(normCvs, 0, 0, NORM_W, NORM_H);
+            const normData = pCtx.getImageData(0, 0, NORM_W, NORM_H).data;
+
+            const texture = new THREE.CanvasTexture(normCvs);
+            texture.minFilter = THREE.LinearMipmapLinearFilter;
+            texture.magFilter = THREE.LinearFilter;
+            texture.generateMipmaps = true;
+            texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+            texture.needsUpdate = true;
+
+            return { texture: texture, normData: normData };
+        }
+
+        function buildAllStates(normDatas) {
+            if (!normDatas || normDatas.length === 0) return;
+
+            const L = getSceneLayout();
+            girlFramesPos = [];
+            girlFramesCol = [];
+
+            for (let f = 0; f < normDatas.length; f++) {
+                const data = normDatas[f].normData;
+                const fit = GIRL_SCALE_FIX[f] || 1;
+                const yFix = GIRL_Y_FIX[f] || 0;
+                const unitPerPx = (L.targetH * fit) / NORM_H;
+                const feetY = L.feetY + yFix * L.visibleHeight;
+
+                const opaque = [];
+
+                for (let y = 0; y < NORM_H; y++) {
+                    for (let x = 0; x < NORM_W; x++) {
+                        const pi = (y * NORM_W + x) * 4;
+                        if (data[pi + 3] > 24) opaque.push(y * NORM_W + x);
+                    }
+                }
+
+                const posArr = new Float32Array(GIRL_COUNT * 3);
+                const colArr = new Float32Array(GIRL_COUNT * 3);
+                const count = opaque.length;
+
+                if (count === 0) {
+                    for (let i = 0; i < GIRL_COUNT; i++) {
+                        const i3 = i * 3;
+                        posArr[i3] = centerWorld.x;
+                        posArr[i3 + 1] = centerWorld.y;
+                        posArr[i3 + 2] = centerWorld.z;
+                        colArr[i3] = BG_R;
+                        colArr[i3 + 1] = BG_G;
+                        colArr[i3 + 2] = BG_B;
+                    }
+                    girlFramesPos.push(posArr);
+                    girlFramesCol.push(colArr);
+                    continue;
+                }
+
+                for (let i = 0; i < GIRL_COUNT; i++) {
+                    const i3 = i * 3;
+                    let flat;
+                    let ox = 0, oy = 0;
+
+                    if (count >= GIRL_COUNT) {
+                        const oi = Math.min(count - 1, Math.floor(i * count / GIRL_COUNT));
+                        flat = opaque[oi];
+                    } else {
+                        const oi = i % count;
+                        flat = opaque[oi];
+                        const layer = Math.floor(i / count);
+                        if (layer > 0) {
+                            const ang = layer * 2.399963229728653;
+                            const rad = 0.3;
+                            ox = Math.cos(ang) * rad;
+                            oy = Math.sin(ang) * rad;
+                        }
+                    }
+
+                    const px = flat % NORM_W;
+                    const py = (flat / NORM_W) | 0;
+                    const sx = px + 0.5 + ox;
+                    const sy = py + 0.5 + oy;
+
+                    const wx = L.charOffsetX + (sx - NORM_W / 2) * unitPerPx;
+                    const wy = feetY + (NORM_H - sy) * unitPerPx;
+
+                    posArr[i3] = centerWorld.x + camRight.x * wx + camUp.x * wy;
+                    posArr[i3 + 1] = centerWorld.y + camRight.y * wx + camUp.y * wy;
+                    posArr[i3 + 2] = centerWorld.z + camRight.z * wx + camUp.z * wy;
+
+                    const pi = flat * 4;
+                    const a = data[pi + 3] / 255;
+
+                    const r = (data[pi] / 255) * a + BG_R * (1 - a);
+                    const g = (data[pi + 1] / 255) * a + BG_G * (1 - a);
+                    const b = (data[pi + 2] / 255) * a + BG_B * (1 - a);
+
+                    colArr[i3] = r;
+                    colArr[i3 + 1] = g;
+                    colArr[i3 + 2] = b;
+                }
+
+                girlFramesPos.push(posArr);
+                girlFramesCol.push(colArr);
+            }
+
+            if (girlFramesCol.length > 0) {
+                textColors.set(girlFramesCol[0], 0);
+                textPositions.set(girlFramesPos[0], 0);
+            }
+        }
+
+        function buildCharacterSprites(normDatas) {
+            for (let i = characterSprites.length - 1; i >= 0; i--) {
+                scene.remove(characterSprites[i]);
+                characterSprites[i].material.dispose();
+            }
+            characterSprites = [];
+
+            if (!normDatas || normDatas.length === 0) return;
+
+            const L = getSceneLayout();
+
+            for (let f = 0; f < normDatas.length; f++) {
+                const data = normDatas[f];
+                const fit = GIRL_SCALE_FIX[f] || 1;
+                const yFix = GIRL_Y_FIX[f] || 0;
+
+                // 方形贴图，统一高度
+                const h = L.targetH * fit;
+                const w = h;
+
+                const basePos = centerWorld.clone()
+                    .addScaledVector(camRight, L.charOffsetX)
+                    .addScaledVector(camUp, L.feetY + yFix * L.visibleHeight + h / 2)
+                    .addScaledVector(camFwd, -0.25);
+
+                const mat = new THREE.SpriteMaterial({
+                    map: data.texture,
+                    transparent: true,
+                    opacity: 0,
+                    depthTest: false,
+                    depthWrite: false,
+                    alphaTest: 0.05,
+                    blending: THREE.NormalBlending
+                });
+
+                const sp = new THREE.Sprite(mat);
+                sp.position.copy(basePos);
+                sp.scale.set(w, h, 1);
+                sp.renderOrder = 30;
+                sp.visible = false;
+                sp.userData.basePos = basePos.clone();
+                sp.userData.baseScale = new THREE.Vector3(w, h, 1);
+
+                scene.add(sp);
+                characterSprites.push(sp);
+            }
+        }
+
+        function drawLetterContent(ctx, ox, oy, k, text) {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(0, 255, 255, 0.92)';
+            ctx.lineWidth = 10 * k;
+            ctx.strokeRect(ox + 20 * k, oy + 20 * k, 1000 * k - 40 * k, 1350 * k - 40 * k);
+
+            const fontSize = 38 * k;
+            const lineHeight = 74 * k;
+            ctx.font = `bold ${fontSize}px "PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif`;
+            ctx.fillStyle = '#ffffff';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+
+            const lines = text.split('\n');
+            const startY = oy + 100 * k;
+
+            lines.forEach((line, li) => {
+                ctx.fillText(line, ox + 500 * k, startY + li * lineHeight);
+            });
+            ctx.restore();
+        }
+
+        function prepareLetterScene(text) {
+            const cw = 1000, ch = 1350;
+
+            const sampleCvs = document.createElement('canvas');
+            sampleCvs.width = cw;
+            sampleCvs.height = ch;
+            const sctx = sampleCvs.getContext('2d', { willReadFrequently: true });
+            sctx.clearRect(0, 0, cw, ch);
+            drawLetterContent(sctx, 0, 0, 1, text);
+
+            const imgData = sctx.getImageData(0, 0, cw, ch).data;
+            const samples = [];
+
+            for (let y = 0; y < ch; y++) {
+                for (let x = 0; x < cw; x++) {
+                    if (imgData[(y * cw + x) * 4 + 3] > 128) {
+                        samples.push({ x, y });
+                    }
+                }
+            }
+
+            if (samples.length === 0) return;
+
+            const L = getSceneLayout();
+            const scale = L.letterScale;
+            const offsetX = L.letterOffsetX;
+            const totalSamples = samples.length;
+
+            for (let i = 0; i < LETTER_COUNT; i++) {
+                const idx = LETTER_START + i;
+                const i3 = idx * 3;
+
+                const sampleIndex = Math.min(
+                    totalSamples - 1,
+                    Math.floor((i * totalSamples) / LETTER_COUNT)
+                );
+                const p = samples[sampleIndex];
+
+                const px = offsetX + (p.x - cw / 2) * scale;
+                const py = (ch / 2 - p.y) * scale;
+
+                textPositions[i3] = centerWorld.x + camRight.x * px + camUp.x * py;
+                textPositions[i3 + 1] = centerWorld.y + camRight.y * px + camUp.y * py;
+                textPositions[i3 + 2] = centerWorld.z + camRight.z * px + camUp.z * py;
+
+                const isBorder = (p.x < 32 || p.x > cw - 32 || p.y < 32 || p.y > ch - 32);
+                colorHelper.set(isBorder ? '#00FFFF' : '#FFFFFF');
+                textColors[i3] = colorHelper.r;
+                textColors[i3 + 1] = colorHelper.g;
+                textColors[i3 + 2] = colorHelper.b;
+
+                delays[idx] = (p.y / ch) * 0.32;
+            }
+
+            if (letterSprite) {
+                scene.remove(letterSprite);
+                if (letterSprite.material.map) letterSprite.material.map.dispose();
+                letterSprite.material.dispose();
+                letterSprite = null;
+            }
+
+            const texCvs = document.createElement('canvas');
+            texCvs.width = LETTER_TEX_SIZE;
+            texCvs.height = LETTER_TEX_SIZE;
+            const tctx = texCvs.getContext('2d');
+            tctx.clearRect(0, 0, LETTER_TEX_SIZE, LETTER_TEX_SIZE);
+
+            const k = LETTER_TEX_SIZE / 1350;
+            const contentW = 1000 * k;
+            const contentX = (LETTER_TEX_SIZE - contentW) / 2;
+            drawLetterContent(tctx, contentX, 0, k, text);
+
+            const tex = new THREE.CanvasTexture(texCvs);
+            tex.minFilter = THREE.LinearMipmapLinearFilter;
+            tex.magFilter = THREE.LinearFilter;
+            tex.generateMipmaps = true;
+            tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+            tex.needsUpdate = true;
+
+            const mat = new THREE.SpriteMaterial({
+                map: tex,
+                transparent: true,
+                opacity: 0,
+                depthTest: false,
+                depthWrite: false,
+                alphaTest: 0.01,
+                blending: THREE.NormalBlending
+            });
+
+            const sp = new THREE.Sprite(mat);
+            sp.position.copy(centerWorld)
+                .addScaledVector(camRight, offsetX)
+                .addScaledVector(camFwd, -0.12);
+            sp.scale.set(1350 * scale, 1350 * scale, 1);
+            sp.renderOrder = 28;
+            sp.visible = false;
+            scene.add(sp);
+            letterSprite = sp;
+        }
+
+        function loadImage(src) {
+            return new Promise((resolve) => {
+                const img = new Image();
+                img.onload = () => resolve(img);
+                img.onerror = () => resolve(null);
+                img.src = src;
+            });
+        }
+
+        async function autoLoadLocalGirls() {
+            const trySets = [
+                ['./1.png', './2.png', './3.png', './4.png'],
+                ['./1.jpg', './2.jpg', './3.jpg', './4.jpg'],
+                ['./1.jpeg', './2.jpeg', './3.jpeg', './4.jpeg'],
+                ['./1.webp', './2.webp', './3.webp', './4.webp'],
+                ['./girl1.png', './girl2.png', './girl3.png', './girl4.png'],
+                ['./girl1.jpg', './girl2.jpg', './girl3.jpg', './girl4.jpg']
+            ];
+
+            for (const set of trySets) {
+                const loaded = await Promise.all(set.map(src => loadImage(src)));
+                const valid = loaded.filter(Boolean);
+                if (valid.length >= 1) return valid;
+            }
+            return [];
+        }
+
+        prepareLetterScene(blessings[0]);
+
+        // ================= 背景氛围 =================
+        function createGlowTexture() {
+            const c = document.createElement('canvas');
+            c.width = 128;
+            c.height = 128;
+            const ctx = c.getContext('2d');
+            const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+            g.addColorStop(0, 'rgba(255,255,255,1)');
+            g.addColorStop(0.18, 'rgba(255,255,255,0.9)');
+            g.addColorStop(0.45, 'rgba(180,225,255,0.32)');
+            g.addColorStop(1, 'rgba(255,255,255,0)');
+            ctx.fillStyle = g;
+            ctx.fillRect(0, 0, 128, 128);
+            const tex = new THREE.CanvasTexture(c);
+            tex.minFilter = THREE.LinearFilter;
+            tex.magFilter = THREE.LinearFilter;
+            tex.generateMipmaps = false;
+            return tex;
+        }
+
+        function createHeartTexture() {
+            const c = document.createElement('canvas');
+            c.width = 128;
+            c.height = 128;
+            const ctx = c.getContext('2d');
+            ctx.translate(64, 64);
+            ctx.beginPath();
+            ctx.moveTo(0, 38);
+            ctx.bezierCurveTo(-58, -4, -58, -52, 0, -24);
+            ctx.bezierCurveTo(58, -52, 58, -4, 0, 38);
+            ctx.closePath();
+            ctx.fillStyle = '#ffffff';
+            ctx.shadowColor = 'rgba(255,255,255,0.85)';
+            ctx.shadowBlur = 12;
+            ctx.fill();
+
+            const tex = new THREE.CanvasTexture(c);
+            tex.minFilter = THREE.LinearFilter;
+            tex.magFilter = THREE.LinearFilter;
+            tex.generateMipmaps = false;
+            return tex;
+        }
+
+        const glowTexture = createGlowTexture();
+        const heartTexture = createHeartTexture();
+        const starPalette = ['#FFFFFF', '#BFE9FF', '#FFE4B5', '#FFB6C1', '#87CEFA', '#DDA0DD'];
+
+        const nebulaA = new THREE.Sprite(new THREE.SpriteMaterial({
+            map: glowTexture, color: 0x1d5cff, transparent: true,
+            opacity: 0.14, depthTest: false, depthWrite: false,
+            blending: THREE.AdditiveBlending
+        }));
+        nebulaA.scale.set(62, 46, 1);
+        nebulaA.position.set(-28, 10, -18);
+        nebulaA.renderOrder = -20;
+        scene.add(nebulaA);
+
+        const nebulaB = new THREE.Sprite(new THREE.SpriteMaterial({
+            map: glowTexture, color: 0xff4fa3, transparent: true,
+            opacity: 0.10, depthTest: false, depthWrite: false,
+            blending: THREE.AdditiveBlending
+        }));
+        nebulaB.scale.set(58, 42, 1);
+        nebulaB.position.set(30, 4, -22);
+        nebulaB.renderOrder = -19;
+        scene.add(nebulaB);
+
+        const ambientCount = 9000;
+        const ambientGeo = new THREE.BufferGeometry();
+        const ambientPos = new Float32Array(ambientCount * 3);
+        const ambientCol = new Float32Array(ambientCount * 3);
+
+        for (let i = 0; i < ambientCount; i++) {
+            ambientPos[i * 3] = (Math.random() - 0.5) * 180;
+            ambientPos[i * 3 + 1] = -40 + Math.random() * 120;
+            ambientPos[i * 3 + 2] = -100 + Math.random() * 105;
+
+            colorHelper.set(starPalette[Math.floor(Math.random() * starPalette.length)]);
+            const b = 0.22 + Math.random() * 0.68;
+            ambientCol[i * 3] = colorHelper.r * b;
+            ambientCol[i * 3 + 1] = colorHelper.g * b;
+            ambientCol[i * 3 + 2] = colorHelper.b * b;
+        }
+
+        ambientGeo.setAttribute('position', new THREE.BufferAttribute(ambientPos, 3));
+        ambientGeo.setAttribute('color', new THREE.BufferAttribute(ambientCol, 3));
+        const ambientMat = new THREE.PointsMaterial({
+            size: 0.16, map: glowTexture, vertexColors: true, transparent: true,
+            opacity: 0.75, depthWrite: false, blending: THREE.AdditiveBlending, alphaTest: 0.01
+        });
+        const ambientStars = new THREE.Points(ambientGeo, ambientMat);
+        scene.add(ambientStars);
+
+        const bokehCount = 110;
+        const bokehGeo = new THREE.BufferGeometry();
+        const bokehPos = new Float32Array(bokehCount * 3);
+        const bokehCol = new Float32Array(bokehCount * 3);
+
+        for (let i = 0; i < bokehCount; i++) {
+            bokehPos[i * 3] = (Math.random() - 0.5) * 150;
+            bokehPos[i * 3 + 1] = -30 + Math.random() * 95;
+            bokehPos[i * 3 + 2] = -80 + Math.random() * 65;
+
+            colorHelper.set(starPalette[Math.floor(Math.random() * starPalette.length)]);
+            const b = 0.55 + Math.random() * 0.4;
+            bokehCol[i * 3] = colorHelper.r * b;
+            bokehCol[i * 3 + 1] = colorHelper.g * b;
+            bokehCol[i * 3 + 2] = colorHelper.b * b;
+        }
+
+        bokehGeo.setAttribute('position', new THREE.BufferAttribute(bokehPos, 3));
+        bokehGeo.setAttribute('color', new THREE.BufferAttribute(bokehCol, 3));
+        const bokehMat = new THREE.PointsMaterial({
+            size: 2.8, map: glowTexture, vertexColors: true, transparent: true,
+            opacity: 0.18, depthWrite: false, blending: THREE.AdditiveBlending, alphaTest: 0.01
+        });
+        const bokehParticles = new THREE.Points(bokehGeo, bokehMat);
+        scene.add(bokehParticles);
+
+        const snowGeo = new THREE.BufferGeometry();
+        const snowCount = 3000;
+        const snowPos = new Float32Array(snowCount * 3);
+        const snowSpeed = new Float32Array(snowCount);
+
+        for (let i = 0; i < snowCount; i++) {
+            snowPos[i * 3] = (Math.random() - 0.5) * 180;
+            snowPos[i * 3 + 1] = -70 + Math.random() * 160;
+            snowPos[i * 3 + 2] = -100 + Math.random() * 100;
+            snowSpeed[i] = 0.02 + Math.random() * 0.055;
+        }
+
+        snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
+        const snowParticles = new THREE.Points(
+            snowGeo,
+            new THREE.PointsMaterial({
+                color: 0xaaccff, size: 0.46, map: glowTexture, transparent: true,
+                opacity: 0.72, depthWrite: false, blending: THREE.AdditiveBlending,
+                alphaTest: 0.01
+            })
+        );
+        scene.add(snowParticles);
+
+        // ================= 动画与互动状态 =================
+        let isTextMode = false;
+        let morphProgress = 0;
+        let morphSpeed = 0.22;
+        let actionTime = 0;
+        let spriteFade = 0;
+        let particleFade = 0;
+
+        let girlCount = 0;
+        let currentGirlIndex = 0;
+        let nextGirlIndex = 0;
+        let girlStateAlpha = 0;
+        let autoSwitchTimer = 0;
+        let autoHoldTimer = 0;
+        let girlBounceTime = 0;
+
+        const GIRL_STAY = 2.8;
+        const GIRL_TRANS = 0.45;
+        const GIRL_BOUNCE = 0.55;
+
+        let speechTimer = null;
+        let introTimer = null;
+        let lastSweetIndex = -1;
+
+        let pointerTargetX = 0, pointerTargetY = 0;
+        let pointerX = 0, pointerY = 0;
+
+        let treeSpinVel = 0;
+        let dragLastX = 0;
+
+        function randomSweetMessage() {
+            let idx = Math.floor(Math.random() * sweetMessages.length);
+            if (sweetMessages.length > 1 && idx === lastSweetIndex) {
+                idx = (idx + 1) % sweetMessages.length;
+            }
+            lastSweetIndex = idx;
+            return sweetMessages[idx];
+        }
+
+        function showSpeech(text) {
+            speechBubbleEl.textContent = text;
+            speechBubbleEl.classList.add('show');
+            clearTimeout(speechTimer);
+            speechTimer = setTimeout(() => {
+                speechBubbleEl.classList.remove('show');
+            }, 2600);
+        }
+
+        function hideSpeech() {
+            clearTimeout(speechTimer);
+            speechBubbleEl.classList.remove('show');
+        }
+
+        function buildGirlDots() {
+            girlDotsEl.innerHTML = '';
+            for (let i = 0; i < girlCount; i++) {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'girl-dot';
+                btn.setAttribute('aria-label', '切换到第 ' + (i + 1) + ' 个角色');
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    switchGirlTo(i);
+                });
+                girlDotsEl.appendChild(btn);
+            }
+        }
+
+        function updateGirlUI() {
+            if (girlCount === 0) {
+                girlControlsEl.style.display = 'none';
+                return;
+            }
+
+            girlControlsEl.style.display = isTextMode ? 'flex' : 'none';
+            prevGirlBtn.style.display = girlCount > 1 ? 'inline-flex' : 'none';
+            nextGirlBtn.style.display = girlCount > 1 ? 'inline-flex' : 'none';
+
+            girlLabelEl.textContent = '你 cos 过的角色 · ' + (currentGirlIndex + 1) + ' / ' + girlCount;
+
+            const dots = girlDotsEl.children;
+            for (let i = 0; i < dots.length; i++) {
+                dots[i].classList.toggle('active', i === currentGirlIndex);
+            }
+        }
+
+        function switchGirl(step) {
+            if (!isTextMode || girlCount <= 1) return;
+            clearTimeout(introTimer);
+
+            if (girlStateAlpha > 0) {
+                currentGirlIndex = nextGirlIndex;
+                girlStateAlpha = 0;
+                updateGirlUI();
+            }
+
+            nextGirlIndex = (currentGirlIndex + step + girlCount) % girlCount;
+            girlStateAlpha = 0.0001;
+            autoSwitchTimer = 0;
+            autoHoldTimer = 3.2;
+            girlBounceTime = GIRL_BOUNCE;
+
+            spawnCharacterSparkles();
+            showSpeech(randomSweetMessage());
+        }
+
+        function switchGirlTo(index) {
+            if (!isTextMode || girlCount <= 1) return;
+
+            index = ((index % girlCount) + girlCount) % girlCount;
+            clearTimeout(introTimer);
+
+            if (girlStateAlpha > 0) {
+                currentGirlIndex = nextGirlIndex;
+                girlStateAlpha = 0;
+                updateGirlUI();
+            }
+
+            if (index === currentGirlIndex) {
+                girlBounceTime = GIRL_BOUNCE;
+                spawnCharacterSparkles();
+                showSpeech(randomSweetMessage());
+                return;
+            }
+
+            nextGirlIndex = index;
+            girlStateAlpha = 0.0001;
+            autoSwitchTimer = 0;
+            autoHoldTimer = 3.2;
+            girlBounceTime = GIRL_BOUNCE;
+
+            spawnCharacterSparkles();
+            showSpeech(randomSweetMessage());
+        }
+
+        function spawnCharacterSparkles() {
+            if (characterSprites.length === 0) return;
+
+            const base = characterSprites[0].userData.basePos;
+            const count = 84;
+            const positions = new Float32Array(count * 3);
+            const colors = new Float32Array(count * 3);
+            const velocities = new Float32Array(count * 3);
+            const palette = ['#FFE4B5', '#87CEFA', '#FFB6C1', '#FFFFFF', '#00FFFF', '#FFD700'];
+
+            for (let i = 0; i < count; i++) {
+                const i3 = i * 3;
+                const rx = (Math.random() - 0.5) * 3.2;
+                const ry = (Math.random() - 0.5) * 5.8;
+                const rz = (Math.random() - 0.5) * 0.6;
+
+                const p = base.clone()
+                    .addScaledVector(camRight, rx)
+                    .addScaledVector(camUp, ry)
+                    .addScaledVector(camFwd, rz);
+
+                positions[i3] = p.x;
+                positions[i3 + 1] = p.y;
+                positions[i3 + 2] = p.z;
+
+                const ang = Math.random() * Math.PI * 2;
+                const speed = 0.9 + Math.random() * 2.4;
+                const vx = camRight.x * Math.cos(ang) * speed + camUp.x * (Math.sin(ang) * speed + 0.5);
+                const vy = camRight.y * Math.cos(ang) * speed + camUp.y * (Math.sin(ang) * speed + 0.5) + 0.4;
+                const vz = camRight.z * Math.cos(ang) * speed + camUp.z * (Math.sin(ang) * speed + 0.5) + (Math.random() - 0.5) * 0.8;
+
+                velocities[i3] = vx;
+                velocities[i3 + 1] = vy;
+                velocities[i3 + 2] = vz;
+
+                colorHelper.set(palette[Math.floor(Math.random() * palette.length)]);
+                colors[i3] = colorHelper.r;
+                colors[i3 + 1] = colorHelper.g;
+                colors[i3 + 2] = colorHelper.b;
+            }
+
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+            const mat = new THREE.PointsMaterial({
+                size: 0.13,
+                vertexColors: true,
+                transparent: true,
+                opacity: 1,
+                depthWrite: false,
+                depthTest: false,
+                blending: THREE.AdditiveBlending
+            });
+
+            const pts = new THREE.Points(geo, mat);
+            pts.renderOrder = 40;
+            scene.add(pts);
+
+            sparkleBursts.push({
+                points: pts,
+                velocities: velocities,
+                age: 0,
+                life: 1.25,
+                count: count
+            });
+        }
+
+        function spawnSkySparkleAt(pos) {
+            const count = 46;
+            const positions = new Float32Array(count * 3);
+            const colors = new Float32Array(count * 3);
+            const velocities = new Float32Array(count * 3);
+            const palette = ['#FFFFFF', '#BFE9FF', '#FFE4B5', '#FFB6C1', '#87CEFA', '#FFF2A8'];
+
+            for (let i = 0; i < count; i++) {
+                const i3 = i * 3;
+                positions[i3] = pos.x + (Math.random() - 0.5) * 0.2;
+                positions[i3 + 1] = pos.y + (Math.random() - 0.5) * 0.2;
+                positions[i3 + 2] = pos.z + (Math.random() - 0.5) * 0.2;
+
+                const ang = Math.random() * Math.PI * 2;
+                const speed = 0.8 + Math.random() * 2.3;
+
+                velocities[i3] = camRight.x * Math.cos(ang) * speed + camUp.x * Math.sin(ang) * speed;
+                velocities[i3 + 1] = camRight.y * Math.cos(ang) * speed + camUp.y * Math.sin(ang) * speed + 0.25;
+                velocities[i3 + 2] = camRight.z * Math.cos(ang) * speed + camUp.z * Math.sin(ang) * speed + (Math.random() - 0.5) * 0.4;
+
+                colorHelper.set(palette[Math.floor(Math.random() * palette.length)]);
+                colors[i3] = colorHelper.r;
+                colors[i3 + 1] = colorHelper.g;
+                colors[i3 + 2] = colorHelper.b;
+            }
+
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+            const mat = new THREE.PointsMaterial({
+                size: 0.16,
+                vertexColors: true,
+                transparent: true,
+                opacity: 1,
+                depthWrite: false,
+                depthTest: false,
+                blending: THREE.AdditiveBlending
+            });
+
+            const pts = new THREE.Points(geo, mat);
+            pts.renderOrder = 40;
+            scene.add(pts);
+
+            sparkleBursts.push({
+                points: pts,
+                velocities: velocities,
+                age: 0,
+                life: 1.05,
+                count: count
+            });
+        }
+
+        function spawnHeartBurst() {
+            const base = (isTextMode && characterSprites.length > 0)
+                ? characterSprites[0].userData.basePos
+                : centerWorld;
+
+            const palette = [0xff7ab8, 0xffb6c1, 0xffd700, 0x87cefa, 0xffffff];
+
+            for (let i = 0; i < 16; i++) {
+                const mat = new THREE.SpriteMaterial({
+                    map: heartTexture,
+                    color: palette[i % palette.length],
+                    transparent: true,
+                    opacity: 0.95,
+                    depthTest: false,
+                    depthWrite: false,
+                    blending: THREE.AdditiveBlending
+                });
+
+                const sp = new THREE.Sprite(mat);
+                const sc = 0.55 + Math.random() * 0.55;
+                sp.scale.set(sc, sc, 1);
+
+                const px = (Math.random() - 0.5) * 3.2;
+                const py = (Math.random() - 0.5) * 5.2;
+
+                sp.position.copy(base)
+                    .addScaledVector(camRight, px)
+                    .addScaledVector(camUp, py)
+                    .addScaledVector(camFwd, -0.5);
+
+                sp.renderOrder = 35;
+                scene.add(sp);
+
+                const ang = Math.random() * Math.PI * 2;
+                const speed = 0.5 + Math.random() * 1.1;
+                const upSpeed = 0.9 + Math.random() * 1.1;
+
+                heartBursts.push({
+                    sprite: sp,
+                    vx: camRight.x * Math.cos(ang) * speed + camUp.x * upSpeed,
+                    vy: camRight.y * Math.cos(ang) * speed + camUp.y * upSpeed + 0.35,
+                    vz: camRight.z * Math.cos(ang) * speed + camUp.z * upSpeed,
+                    age: 0,
+                    life: 1.6 + Math.random() * 0.8,
+                    sway: Math.random() * Math.PI * 2
+                });
+            }
+        }
+
+        function updateSparkleBursts(dt) {
+            for (let b = sparkleBursts.length - 1; b >= 0; b--) {
+                const burst = sparkleBursts[b];
+                burst.age += dt;
+                const k = burst.age / burst.life;
+
+                if (k >= 1) {
+                    scene.remove(burst.points);
+                    burst.points.geometry.dispose();
+                    burst.points.material.dispose();
+                    sparkleBursts.splice(b, 1);
+                    continue;
+                }
+
+                const arr = burst.points.geometry.attributes.position.array;
+                const vel = burst.velocities;
+                const damp = Math.max(0, 1 - dt * 1.1);
+
+                for (let i = 0; i < burst.count; i++) {
+                    const i3 = i * 3;
+                    arr[i3] += vel[i3] * dt;
+                    arr[i3 + 1] += vel[i3 + 1] * dt;
+                    arr[i3 + 2] += vel[i3 + 2] * dt;
+
+                    vel[i3] *= damp;
+                    vel[i3 + 1] = vel[i3 + 1] * damp + 0.35 * dt;
+                    vel[i3 + 2] *= damp;
+                }
+
+                burst.points.geometry.attributes.position.needsUpdate = true;
+                burst.points.material.opacity = Math.pow(1 - k, 1.4);
+            }
+        }
+
+        function updateHeartBursts(dt, time) {
+            for (let i = heartBursts.length - 1; i >= 0; i--) {
+                const h = heartBursts[i];
+                h.age += dt;
+                const k = h.age / h.life;
+
+                if (k >= 1) {
+                    scene.remove(h.sprite);
+                    h.sprite.material.dispose();
+                    heartBursts.splice(i, 1);
+                    continue;
+                }
+
+                h.sprite.position.x += h.vx * dt + Math.sin(time * 3 + h.sway) * 0.12 * dt;
+                h.sprite.position.y += h.vy * dt;
+                h.sprite.position.z += h.vz * dt;
+                h.sprite.material.opacity = Math.min(0.95, (1 - k) * 1.6);
+            }
+        }
+
+        function clearSparkleBursts() {
+            sparkleBursts.forEach((burst) => {
+                scene.remove(burst.points);
+                burst.points.geometry.dispose();
+                burst.points.material.dispose();
+            });
+            sparkleBursts = [];
+        }
+
+        function isPointerOnCharacter(e) {
+            if (!isTextMode || characterSprites.length === 0) return false;
+
+            const rect = renderer.domElement.getBoundingClientRect();
+            const px = e.clientX - rect.left;
+            const py = e.clientY - rect.top;
+
+            let hit = false;
+
+            characterSprites.forEach((sp) => {
+                if (!sp.visible || sp.material.opacity < 0.05) return;
+
+                const scale = sp.userData.baseScale;
+                if (!scale) return;
+
+                const center = sp.position.clone().project(camera);
+                const right = sp.position.clone().addScaledVector(camRight, scale.x * 0.5).project(camera);
+                const up = sp.position.clone().addScaledVector(camUp, scale.y * 0.5).project(camera);
+
+                const cx = (center.x * 0.5 + 0.5) * rect.width;
+                const cy = (-center.y * 0.5 + 0.5) * rect.height;
+                const hw = Math.abs(right.x - center.x) * 0.5 * rect.width;
+                const hh = Math.abs(up.y - center.y) * 0.5 * rect.height;
+
+                if (Math.abs(px - cx) <= hw && Math.abs(py - cy) <= hh) {
+                    hit = true;
+                }
+            });
+
+            return hit;
+        }
+
+        function pointerToScenePlane(e) {
+            const rect = renderer.domElement.getBoundingClientRect();
+            const ndcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+            const ndcY = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+            const visibleHeight = 2 * Math.tan((camera.fov * Math.PI) / 360) * DIST;
+            const visibleWidth = visibleHeight * camera.aspect;
+
+            return centerWorld.clone()
+                .addScaledVector(camRight, ndcX * visibleWidth / 2)
+                .addScaledVector(camUp, ndcY * visibleHeight / 2)
+                .addScaledVector(camFwd, -0.3);
+        }
+
+        autoLoadLocalGirls().then((imgs) => {
+            if (imgs.length === 0) {
+                showDiag("未找到 1~4.png 或 girl1~4.png");
+                return;
+            }
+
+            const normDatas = [];
+            imgs.forEach(img => {
+                const data = processCharacterImage(img);
+                if (data) normDatas.push(data);
+            });
+
+            if (normDatas.length > 0) {
+                loadedNormDatas = normDatas;
+
+                buildAllStates(normDatas);
+                buildCharacterSprites(normDatas);
+
+                girlCount = normDatas.length;
+                currentGirlIndex = 0;
+                nextGirlIndex = 0;
+                girlStateAlpha = 0;
+
+                buildGirlDots();
+                updateGirlUI();
+            } else {
+                showDiag("人物图片解析失败，请检查图片文件是否可读取");
+            }
+        });
+
+        function triggerText() {
+            isTextMode = true;
+            morphProgress = 0;
+            actionTime = 0;
+            spriteFade = 0;
+            particleFade = 0;
+            treeSpinVel = 0;
+
+            currentGirlIndex = 0;
+            nextGirlIndex = 0;
+            girlStateAlpha = 0;
+            autoSwitchTimer = 0;
+            autoHoldTimer = 0;
+            girlBounceTime = 0;
+
+            hideSpeech();
+
+            characterSprites.forEach((sp) => {
+                sp.visible = false;
+                sp.material.opacity = 0;
+            });
+
+            if (letterSprite) {
+                letterSprite.visible = false;
+                letterSprite.material.opacity = 0;
+            }
+
+            material.blending = THREE.NormalBlending;
+            material.size = 0.036;
+            material.opacity = 1.0;
+            material.needsUpdate = true;
+
+            hintEl.textContent = '点击人物切换角色 · 点击星空放星屑 · 双击恢复圣诞树';
+            updateGirlUI();
+
+            clearTimeout(introTimer);
+            introTimer = setTimeout(() => {
+                if (isTextMode) {
+                    showSpeech('点一点人物，看看你 cos 过的角色 ✨');
+                }
+            }, 2800);
+        }
+
+        function resetTree() {
+            isTextMode = false;
+            morphProgress = 0;
+            actionTime = 0;
+            spriteFade = 0;
+            particleFade = 0;
+            treeSpinVel = 0;
+
+            currentGirlIndex = 0;
+            nextGirlIndex = 0;
+            girlStateAlpha = 0;
+            autoSwitchTimer = 0;
+            autoHoldTimer = 0;
+            girlBounceTime = 0;
+
+            clearTimeout(introTimer);
+            hideSpeech();
+            clearSparkleBursts();
+
+            characterSprites.forEach((sp) => {
+                sp.visible = false;
+                sp.material.opacity = 0;
+            });
+
+            if (letterSprite) {
+                letterSprite.visible = false;
+                letterSprite.material.opacity = 0;
+            }
+
+            currentPositions.set(homePositions);
+            currentColors.set(homeColors);
+            geometry.attributes.position.needsUpdate = true;
+            geometry.attributes.color.needsUpdate = true;
+
+            material.blending = THREE.AdditiveBlending;
+            material.size = 0.085;
+            material.opacity = 0.95;
+            material.needsUpdate = true;
+
+            hintEl.textContent = '拖动旋转圣诞树 · 单击开启故事';
+            renderer.domElement.style.cursor = 'default';
+            updateGirlUI();
+        }
+
+        prevGirlBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            switchGirl(-1);
+        });
+
+        nextGirlBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            switchGirl(1);
+        });
+
+        musicBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (bgm.paused) {
+                bgm.play().catch(() => {});
+            } else {
+                bgm.pause();
+            }
+        });
+
+        wishBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            spawnHeartBurst();
+            showSpeech(wishMessages[Math.floor(Math.random() * wishMessages.length)]);
+
+            wishBtn.classList.remove('pulse');
+            void wishBtn.offsetWidth;
+            wishBtn.classList.add('pulse');
+            setTimeout(() => wishBtn.classList.remove('pulse'), 520);
+
+            if (bgm && bgm.paused) bgm.play().catch(() => {});
+        });
+
+        bgm.addEventListener('play', () => musicBtn.classList.remove('muted'));
+        bgm.addEventListener('pause', () => musicBtn.classList.add('muted'));
+
+        let pointerDownX = 0, pointerDownY = 0, pointerPressed = false;
+        let lastClickTime = 0;
+
+        document.addEventListener('pointerdown', (e) => {
+            if (e.target && e.target.closest && e.target.closest('#girlControls, #musicBtn, #wishBtn')) return;
+            pointerPressed = true;
+            pointerDownX = e.clientX;
+            pointerDownY = e.clientY;
+            dragLastX = e.clientX;
+        });
+
+        document.addEventListener('pointerup', (e) => {
+            if (!pointerPressed) return;
+            pointerPressed = false;
+
+            if (e.target && e.target.closest && e.target.closest('#girlControls, #musicBtn, #wishBtn')) return;
+
+            const dist = Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY);
+            if (dist >= 15) return;
+
+            const now = Date.now();
+            if (bgm && bgm.paused) bgm.play().catch(() => {});
+
+            if (now - lastClickTime < 300) {
+                if (isTextMode) resetTree();
+                lastClickTime = 0;
+                return;
+            }
+
+            if (!isTextMode) {
+                triggerText();
+                lastClickTime = now;
+                return;
+            }
+
+            if (isPointerOnCharacter(e)) {
+                switchGirl(1);
+                lastClickTime = 0;
+                return;
+            }
+
+            // 文本模式下点击空白处：放一小团星屑
+            spawnSkySparkleAt(pointerToScenePlane(e));
+            lastClickTime = now;
+        });
+
+        document.addEventListener('pointermove', (e) => {
+            pointerTargetX = (e.clientX / window.innerWidth) * 2 - 1;
+            pointerTargetY = (e.clientY / window.innerHeight) * 2 - 1;
+
+            if (pointerPressed && !isTextMode) {
+                const dx = e.clientX - dragLastX;
+                dragLastX = e.clientX;
+                treeSpinVel += dx * 0.0012;
+                treeSpinVel = Math.max(-0.08, Math.min(0.08, treeSpinVel));
+            } else {
+                dragLastX = e.clientX;
+            }
+
+            if (isTextMode) {
+                renderer.domElement.style.cursor = isPointerOnCharacter(e) ? 'pointer' : 'crosshair';
+            } else {
+                renderer.domElement.style.cursor = pointerPressed ? 'grabbing' : 'grab';
+            }
+        });
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowRight') {
+                if (isTextMode) { switchGirl(1); e.preventDefault(); }
+            } else if (e.key === 'ArrowLeft') {
+                if (isTextMode) { switchGirl(-1); e.preventDefault(); }
+            } else if (e.key === 'Escape' || e.key === 'r' || e.key === 'R') {
+                if (isTextMode) resetTree();
+            } else if (e.key === 'm' || e.key === 'M') {
+                musicBtn.click();
+            } else if (e.key === 'w' || e.key === 'W') {
+                wishBtn.click();
+            }
+        });
+
+        let lastFrameTime = performance.now();
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const now = performance.now();
+            const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+            lastFrameTime = now;
+            const time = now * 0.001;
+
+            const pointerEase = Math.min(1, dt * 4);
+            pointerX += (pointerTargetX - pointerX) * pointerEase;
+            pointerY += (pointerTargetY - pointerY) * pointerEase;
+            snowParticles.position.x = pointerX * 2.2;
+            snowParticles.position.y = -pointerY * 1.6;
+
+            ambientMat.opacity = 0.68 + Math.sin(time * 1.1) * 0.12;
+            bokehMat.opacity = 0.16 + Math.sin(time * 0.7 + 1.2) * 0.05;
+            nebulaA.material.opacity = 0.13 + Math.sin(time * 0.35) * 0.03;
+            nebulaB.material.opacity = 0.09 + Math.sin(time * 0.28 + 1.7) * 0.025;
+
+            updateSparkleBursts(dt);
+            updateHeartBursts(dt, time);
+
+            const snowPosArr = snowParticles.geometry.attributes.position.array;
+            for (let i = 0; i < snowCount; i++) {
+                snowPosArr[i * 3 + 1] -= snowSpeed[i];
+                if (snowPosArr[i * 3 + 1] < -70) snowPosArr[i * 3 + 1] = 90;
+            }
+            snowParticles.geometry.attributes.position.needsUpdate = true;
+
+            if (!isTextMode) {
+                sceneGroup.rotation.y += 0.0015 + treeSpinVel;
+                treeSpinVel *= Math.pow(0.92, dt * 60);
+            } else {
+                sceneGroup.rotation.y += (0 - sceneGroup.rotation.y) * Math.min(1, dt * 12);
+                actionTime += dt;
+            }
+
+            const posAttr = geometry.attributes.position;
+            const colAttr = geometry.attributes.color;
+            const pArr = posAttr.array;
+            const cArr = colAttr.array;
+
+            if (!isTextMode) {
+                const rippleStartIdx = 4000 + 78000 + 8000;
+                for (let i = rippleStartIdx; i < PARTICLE_COUNT; i++) {
+                    const i3 = i * 3;
+                    pArr[i3 + 1] = homePositions[i3 + 1] + Math.sin((time * 0.4 - Math.hypot(homePositions[i3], homePositions[i3 + 2]) / 4) * Math.PI * 2) * 0.5;
+                }
+                posAttr.needsUpdate = true;
+            } else {
+                if (morphProgress < 1) morphProgress += dt * morphSpeed;
+                const p = Math.min(1, morphProgress);
+
+                spriteFade = smoothstep(0.24, 0.36, morphProgress);
+                particleFade = smoothstep(0.34, 0.44, morphProgress);
+                const letterFade = smoothstep(0.66, 0.80, morphProgress);
+                const letterParticleFade = smoothstep(0.74, 0.86, morphProgress);
+
+                if (letterSprite) {
+                    letterSprite.material.opacity = letterFade;
+                    letterSprite.visible = letterFade > 0.003;
+                }
+
+                if (girlCount > 1) {
+                    if (autoHoldTimer > 0) autoHoldTimer = Math.max(0, autoHoldTimer - dt);
+
+                    if (girlStateAlpha > 0) {
+                        girlStateAlpha += dt / GIRL_TRANS;
+                        if (girlStateAlpha >= 1) {
+                            currentGirlIndex = nextGirlIndex;
+                            girlStateAlpha = 0;
+                            autoSwitchTimer = 0;
+                            updateGirlUI();
+                        }
+                    } else {
+                        if (morphProgress > 0.84 && autoHoldTimer <= 0) {
+                            autoSwitchTimer += dt;
+                        }
+                        if (autoSwitchTimer >= GIRL_STAY) {
+                            nextGirlIndex = (currentGirlIndex + 1) % girlCount;
+                            girlStateAlpha = 0.0001;
+                            autoSwitchTimer = 0;
+                        }
+                    }
+                } else {
+                    currentGirlIndex = 0;
+                    nextGirlIndex = 0;
+                    girlStateAlpha = 0;
+                }
+
+                const stateAlpha = girlStateAlpha * girlStateAlpha * (3 - 2 * girlStateAlpha);
+
+                const floatY = Math.sin(time * 1.4) * 0.05;
+                const floatX = Math.cos(time * 1.1) * 0.035;
+
+                if (girlBounceTime > 0) girlBounceTime = Math.max(0, girlBounceTime - dt);
+                const bounceProg = 1 - girlBounceTime / GIRL_BOUNCE;
+                const bounceY = girlBounceTime > 0 ? Math.sin(bounceProg * Math.PI) * 0.42 : 0;
+                const pulse = 1 + (girlBounceTime > 0
+                    ? Math.sin(bounceProg * Math.PI) * 0.035
+                    : Math.sin(time * 1.8) * 0.006);
+
+                if (characterSprites.length > 0) {
+                    for (let j = 0; j < characterSprites.length; j++) {
+                        let op = 0;
+                        if (j === currentGirlIndex) op = 1 - stateAlpha;
+                        else if (girlCount > 1 && j === nextGirlIndex) op = stateAlpha;
+
+                        op *= spriteFade;
+
+                        const sp = characterSprites[j];
+                        sp.material.opacity = op;
+                        sp.visible = op > 0.003;
+
+                        if (sp.visible) {
+                            sp.position.copy(sp.userData.basePos);
+                            sp.position.addScaledVector(camRight, floatX);
+                            sp.position.addScaledVector(camUp, floatY + bounceY);
+                            sp.scale.copy(sp.userData.baseScale).multiplyScalar(pulse);
+                        }
+                    }
+                }
+
+                const hasGirls = girlFramesPos.length > 0;
+                const curGirlPos = hasGirls ? girlFramesPos[currentGirlIndex] : null;
+                const nxtGirlPos = hasGirls ? girlFramesPos[nextGirlIndex] : null;
+                const curGirlCol = hasGirls ? girlFramesCol[currentGirlIndex] : null;
+                const nxtGirlCol = hasGirls ? girlFramesCol[nextGirlIndex] : null;
+
+                for (let i = 0; i < PARTICLE_COUNT; i++) {
+                    const i3 = i * 3;
+                    let targetP;
+
+                    if (i >= LETTER_START) {
+                        targetP = (p - 0.18 - delays[i]) / 0.24;
+                    } else {
+                        targetP = p / 0.22;
+                    }
+
+                    targetP = Math.min(1, Math.max(0, targetP));
+                    const e = targetP < 0.5
+                        ? 4 * targetP * targetP * targetP
+                        : 1 - Math.pow(-2 * targetP + 2, 3) / 2;
+
+                    const explode = Math.sin(e * Math.PI) * 7.0;
+                    const dx = Math.cos(randoms[i]) * explode;
+                    const dy = Math.sin(randoms[i]) * explode;
+                    const dz = Math.cos(randoms[i] * 2) * explode;
+
+                    let tx, ty, tz;
+                    let tr, tg, tb;
+
+                    if (i < GIRL_COUNT && hasGirls) {
+                        tx = curGirlPos[i3] * (1 - stateAlpha) + nxtGirlPos[i3] * stateAlpha;
+                        ty = curGirlPos[i3 + 1] * (1 - stateAlpha) + nxtGirlPos[i3 + 1] * stateAlpha;
+                        tz = curGirlPos[i3 + 2] * (1 - stateAlpha) + nxtGirlPos[i3 + 2] * stateAlpha;
+
+                        tx += floatX * e;
+                        ty += floatY * e;
+
+                        tr = curGirlCol[i3] * (1 - stateAlpha) + nxtGirlCol[i3] * stateAlpha;
+                        tg = curGirlCol[i3 + 1] * (1 - stateAlpha) + nxtGirlCol[i3 + 1] * stateAlpha;
+                        tb = curGirlCol[i3 + 2] * (1 - stateAlpha) + nxtGirlCol[i3 + 2] * stateAlpha;
+
+                        tr = tr * (1 - particleFade) + BG_R * particleFade;
+                        tg = tg * (1 - particleFade) + BG_G * particleFade;
+                        tb = tb * (1 - particleFade) + BG_B * particleFade;
+                    } else {
+                        tx = textPositions[i3];
+                        ty = textPositions[i3 + 1];
+                        tz = textPositions[i3 + 2];
+
+                        tr = textColors[i3];
+                        tg = textColors[i3 + 1];
+                        tb = textColors[i3 + 2];
+
+                        tr = tr * (1 - letterParticleFade) + BG_R * letterParticleFade;
+                        tg = tg * (1 - letterParticleFade) + BG_G * letterParticleFade;
+                        tb = tb * (1 - letterParticleFade) + BG_B * letterParticleFade;
+                    }
+
+                    pArr[i3] = homePositions[i3] + (tx - homePositions[i3]) * e + dx;
+                    pArr[i3 + 1] = homePositions[i3 + 1] + (ty - homePositions[i3 + 1]) * e + dy;
+                    pArr[i3 + 2] = homePositions[i3 + 2] + (tz - homePositions[i3 + 2]) * e + dz;
+
+                    cArr[i3] = homeColors[i3] + (tr - homeColors[i3]) * e;
+                    cArr[i3 + 1] = homeColors[i3 + 1] + (tg - homeColors[i3 + 1]) * e;
+                    cArr[i3 + 2] = homeColors[i3 + 2] + (tb - homeColors[i3 + 2]) * e;
+                }
+
+                posAttr.needsUpdate = true;
+                colAttr.needsUpdate = true;
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        animate();
+
+        let resizeTimer = null;
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+
+            clearTimeout(resizeTimer);
+            resizeTimer = setTimeout(() => {
+                prepareLetterScene(blessings[0]);
+                if (loadedNormDatas.length > 0) {
+                    buildAllStates(loadedNormDatas);
+                    buildCharacterSprites(loadedNormDatas);
+                }
+            }, 120);
+        });
+    </script>
+</body>
+</html>
